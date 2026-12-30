@@ -1,0 +1,34 @@
+name: Build KeyRack
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compile
+        run: |
+          set -o pipefail
+          xcodebuild -project KeyRack.xcodeproj -scheme KeyRack -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee build.log
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:" build.log | sort -u || true
+      - name: Package the app
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/KeyRack.app Payload/
+          zip -qry KeyRack.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeyRack
+          path: KeyRack.ipa
